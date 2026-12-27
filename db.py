@@ -947,3 +947,107 @@ def delete_equipment(equipment_id):
         label = f"{row['name']} {row['modification'] or ''}".strip()
         _log_change(conn, "equipment", equipment_id, "name", label, None)
     return True, "Запис видалено."
+
+    
+
+# ---------- Джерела окремих фактів ----------
+
+# Ключ зберігається в базі, значення показується користувачу
+FACT_FIELDS = {
+    "": "Запис загалом",
+    "name": "Назва",
+    "modification": "Модифікація",
+    "category_id": "Категорія",
+    "subcategory_id": "Підкатегорія",
+    "type": "Тип",
+    "purpose": "Призначення",
+    "manufacturer": "Виробник",
+    "manufacturer_country_id": "Країна виробника",
+    "origin_country_id": "Країна походження",
+    "year_developed": "Рік розробки",
+    "year_adopted": "Рік прийняття на озброєння",
+    "caliber": "Калібр",
+    "max_range_km": "Максимальна дальність",
+    "specifications": "Технічні характеристики",
+    "operators": "Країни-оператори",
+    "components": "Складові",
+    "cost": "Вартість",
+    "currency": "Валюта",
+}
+
+
+def get_equipment_sources(equipment_id):
+    """Джерела, прив'язані до фактів одного запису техніки."""
+    with get_connection() as conn:
+        rows = conn.execute(
+            """
+            SELECT es.id, es.field_name, es.info_date,
+                   s.title, s.url, s.publisher
+            FROM equipment_sources es
+            JOIN sources s ON s.id = es.source_id
+            WHERE es.equipment_id = ?
+            ORDER BY es.field_name, s.title
+            """,
+            (equipment_id,),
+        ).fetchall()
+    return [dict(r) for r in rows]
+
+
+def add_equipment_source(equipment_id, source_id, field_name="", info_date=""):
+    from datetime import datetime
+
+    field_name = (field_name or "").strip()
+    info_date = (info_date or "").strip()
+    if info_date:
+        try:
+            datetime.strptime(info_date, "%Y-%m-%d")
+        except ValueError:
+            return False, "Дата має бути у форматі РРРР-ММ-ДД."
+
+    with get_connection() as conn:
+        source = conn.execute(
+            "SELECT title FROM sources WHERE id = ?", (source_id,)
+        ).fetchone()
+        item = conn.execute(
+            "SELECT id FROM equipment WHERE id = ?", (equipment_id,)
+        ).fetchone()
+        if source is None or item is None:
+            return False, "Запис або джерело не знайдено."
+        duplicate = conn.execute(
+            "SELECT 1 FROM equipment_sources WHERE equipment_id = ? "
+            "AND source_id = ? AND COALESCE(field_name, '') = ?",
+            (equipment_id, source_id, field_name),
+        ).fetchone()
+        if duplicate:
+            return False, "Це джерело вже прив'язане до цього факту."
+        conn.execute(
+            "INSERT INTO equipment_sources "
+            "(equipment_id, source_id, field_name, info_date) "
+            "VALUES (?, ?, ?, ?)",
+            (equipment_id, source_id, field_name, info_date),
+        )
+        label = FACT_FIELDS.get(field_name, field_name)
+        _log_change(conn, "equipment", equipment_id, "sources", None,
+                    f"{label}: {source['title']}")
+    return True, "Джерело прив'язано."
+
+
+def delete_equipment_source(link_id):
+    with get_connection() as conn:
+        row = conn.execute(
+            """
+            SELECT es.equipment_id, es.field_name, s.title
+            FROM equipment_sources es
+            JOIN sources s ON s.id = es.source_id
+            WHERE es.id = ?
+            """,
+            (link_id,),
+        ).fetchone()
+        if row is None:
+            return False, "Прив'язку не знайдено."
+        conn.execute("DELETE FROM equipment_sources WHERE id = ?", (link_id,))
+        field = row["field_name"] or ""
+        label = FACT_FIELDS.get(field, field)
+        _log_change(conn, "equipment", row["equipment_id"], "sources",
+                    f"{label}: {row['title']}", None)
+    return True, "Прив'язку видалено."

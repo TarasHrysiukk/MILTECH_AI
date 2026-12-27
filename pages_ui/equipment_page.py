@@ -390,12 +390,98 @@ def _tab_edit():
         st.rerun()
 
 
+def _tab_sources():
+    items = db.get_equipment()
+    if not items:
+        st.info("Спочатку додайте техніку.")
+        return
+
+    by_id = {i["id"]: i for i in items}
+    equipment_id = st.selectbox(
+        "Оберіть запис",
+        list(by_id),
+        format_func=lambda i: db.equipment_label(by_id[i], with_range=False),
+        key="sources_equipment_pick",
+    )
+
+    # Таблиця вже прив'язаних джерел
+    links = db.get_equipment_sources(equipment_id)
+
+    def fact_name(link):
+        field = link["field_name"] or ""
+        return db.FACT_FIELDS.get(field, field)
+
+    if links:
+        st.dataframe(
+            [
+                {
+                    "Факт": fact_name(link),
+                    "Джерело": link["title"],
+                    "Посилання": link["url"] or None,
+                    "Дата актуальності": link["info_date"] or "—",
+                }
+                for link in links
+            ],
+            width="stretch",
+            hide_index=True,
+            column_config={
+                "Посилання": st.column_config.LinkColumn("Посилання"),
+            },
+        )
+    else:
+        st.info("До цього запису ще не прив'язано жодного джерела.")
+
+    # Форма додавання
+    st.subheader("Прив'язати джерело")
+    sources = {s["id"]: s for s in db.get_sources()}
+    if not sources:
+        st.warning("Спочатку додайте джерело в розділі «Джерела інформації».")
+    else:
+        with st.form("add_link_form"):
+            field = st.selectbox(
+                "Який факт підтверджує джерело",
+                list(db.FACT_FIELDS),
+                format_func=lambda f: db.FACT_FIELDS[f],
+            )
+            source_id = st.selectbox(
+                "Джерело", list(sources),
+                format_func=lambda i: sources[i]["title"],
+            )
+            info_date = st.text_input("Дата актуальності (РРРР-ММ-ДД)")
+            submitted = st.form_submit_button("Прив'язати")
+        if submitted:
+            ok, message = db.add_equipment_source(
+                equipment_id, source_id, field, info_date
+            )
+            if ok:
+                _flash(ok, message)
+                st.rerun()
+            else:
+                st.error(message)
+
+    # Видалення
+    if links:
+        st.subheader("Видалити прив'язку")
+        by_link = {link["id"]: link for link in links}
+        link_id = st.selectbox(
+            "Прив'язка",
+            list(by_link),
+            format_func=lambda i: f"{fact_name(by_link[i])}: {by_link[i]['title']}",
+            key=f"link_pick_{equipment_id}",
+        )
+        if st.button("Видалити прив'язку"):
+            ok, message = db.delete_equipment_source(link_id)
+            _flash(ok, message)
+            st.rerun()
+
+
 def show():
     st.title("База військової техніки")
     _show_flash()
 
-    tab_view, tab_family, tab_add, tab_edit = st.tabs(
-        ["Перегляд", "Структура", "Додати", "Редагувати / видалити"]
+    tab_view, tab_family, tab_add, tab_edit, tab_sources = st.tabs(
+        ["Перегляд", "Структура", "Додати", "Редагувати / видалити",
+         "Джерела фактів"]
     )
     with tab_view:
         _tab_view()
@@ -405,3 +491,5 @@ def show():
         _tab_add()
     with tab_edit:
         _tab_edit()
+    with tab_sources:
+        _tab_sources()
