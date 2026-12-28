@@ -4,7 +4,8 @@ category бери тільки з КАТЕГОРІЇ. Тексти пиши ук
 Дальність у км, вартість лише з валютою. Числа пиши так, як у джерелі.
 Якщо джерела суперечать, verification_status "disputed", інакше "confirmed" (два незалежні джерела) або "single_source".
 used_by: лише для ракети чи боєприпасу, перелік комплексів, які за джерелами її використовують.
-У fact_sources для кожного заповненого поля вкажи номери джерел. Не використовуй російські джерела.
+У fact_sources для кожного заповненого поля вкажи номери джерел. 
+Не використовуй російські вебсайти.
 
 Відповідай тільки JSON:
 {"name":"","modification":null,"category":null,"type":null,"purpose":null,"manufacturer":null,"manufacturer_country":null,"origin_country":null,"year_developed":null,"year_adopted":null,"caliber":null,"max_range_km":null,"specifications":null,"operators":[],"cost":null,"currency":null,"verification_status":"single_source","used_by":[],"fact_sources":{}}
