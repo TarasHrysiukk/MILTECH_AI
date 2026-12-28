@@ -58,60 +58,47 @@ def _tab_ai():
         f"Зараз використовується: **{provider.get('model') or 'не вказано'}**"
     )
 
-    name_filter = st.text_input(
-        "Фільтр за назвою (наприклад flash або 3)",
-        value="flash", key=f"filter_{pick}",
-    )
-    if st.button("Показати доступні моделі"):
-        st.session_state.pop("model_check", None)
+    if st.button("Перевірити моделі (кілька хвилин)"):
         try:
-            models = ai_client.list_models(pick)
-            if name_filter:
-                models = [m for m in models
-                          if name_filter.casefold() in m.casefold()]
-            st.session_state["model_list"] = models
-        except ai_client.AIError as error:
-            st.session_state["model_list"] = []
-            st.error(str(error))
-
-    models = st.session_state.get("model_list")
-    if models:
-        st.caption(f"Знайдено моделей: {len(models)}")
-
-        if st.button("Перевірити, які з них відповідають (перші 10)"):
-            to_check = models[:10]
-            results = []
+            skip = ("image", "tts", "audio", "live", "embedding",
+                    "robotics", "omni")
+            models = [m for m in ai_client.list_models(pick)
+                      if "flash" in m and not any(w in m for w in skip)]
+            working = []
             progress = st.progress(0.0)
-            for n, model_name in enumerate(to_check):
+            for n, model_name in enumerate(models):
+                progress.progress(n / len(models), text=model_name)
                 try:
                     ai_client.chat(
                         "Відповідай одним словом.", "Скажи: ок",
                         provider_name=pick, model_override=model_name,
-                        attempts=1,
+                        attempts=1, timeout=30,
                     )
-                    results.append({"Модель": model_name,
-                                    "Результат": "працює"})
-                except ai_client.AIError as error:
-                    results.append({"Модель": model_name,
-                                    "Результат": str(error)})
-                progress.progress((n + 1) / len(to_check))
-            st.session_state["model_check"] = results
+                    working.append(model_name)
+                except ai_client.AIError:
+                    pass
+            progress.empty()
+            if working:
+                ai_client.set_working(pick, working)
+                st.rerun()
+            else:
+                st.error("Жодна модель не відповіла. Спробуйте пізніше.")
+        except ai_client.AIError as error:
+            st.error(str(error))
 
-        check = st.session_state.get("model_check")
-        if check:
-            st.dataframe(check, use_container_width=True, hide_index=True)
-
+    models = provider.get("working", [])
+    if not models:
+        st.info("Натисніть перевірку, щоб побачити робочі моделі.")
+    else:
         current = provider.get("model") or ""
         chosen = st.selectbox(
-            "Оберіть модель зі списку", models,
+            "Робочі моделі", models,
             index=models.index(current) if current in models else 0,
         )
         if st.button("Зберегти обрану модель"):
             ai_client.set_model(pick, chosen)
             _flash("ok", f"Збережено модель: {chosen}")
             st.rerun()
-    elif models is not None:
-        st.info("Список порожній.")
 
     with st.expander("Ввести назву моделі вручну"):
         manual = st.text_input("Назва моделі",

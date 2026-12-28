@@ -5,7 +5,15 @@
       "label": "Google AI Studio (Gemini)",
       "base_url": "https://generativelanguage.googleapis.com/v1beta/openai/",
       "api_key_env": "GEMINI_API_KEY",
-      "model": "gemini-3.5-flash"
+      "model": "gemini-3.5-flash-lite",
+      "working": [
+        "gemini-3-flash-preview",
+        "gemini-3.1-flash-lite",
+        "gemini-3.5-flash",
+        "gemini-3.5-flash-lite",
+        "gemini-3.6-flash",
+        "gemini-flash-lite-latest"
+      ]
     }
   }
 }

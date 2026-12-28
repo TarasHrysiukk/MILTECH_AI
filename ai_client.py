@@ -18,6 +18,8 @@ ENV_PATH = BASE_DIR / ".env"
 class AIError(Exception):
     """Помилка роботи з AI. Текст призначений для користувача."""
 
+    temporary = False
+
 
 # ---------- Налаштування ----------
 
@@ -79,7 +81,7 @@ def _make_client(provider, api_key):
     return OpenAI(
         api_key=api_key,
         base_url=provider["base_url"],
-        timeout=60,
+        timeout=180,
         max_retries=0,
     )
 
@@ -87,6 +89,10 @@ def _make_client(provider, api_key):
 # ---------- Переклад помилок зрозумілою мовою ----------
 
 def _explain(error):
+    # Таймаут є різновидом помилки з'єднання, тому перевіряємо його першим
+    if type(error).__name__ == "APITimeoutError":
+        return ("AI не встиг відповісти за 3 хвилини. Спробуйте ще раз "
+                "або оберіть швидшу модель.")
     if isinstance(error, APIConnectionError):
         return ("Немає зв'язку із сервером AI. Перевірте інтернет. "
                 "Робота з локальною базою при цьому не заблокована.")
@@ -109,6 +115,21 @@ def _explain(error):
 
 # ---------- Робота з AI ----------
 
+def _fail(error):
+    """AIError з позначкою, чи варто спробувати іншу модель."""
+    result = AIError(_explain(error))
+    code = getattr(error, "status_code", None)
+    result.temporary = (code in (404, 429, 500, 502, 503, 504)
+                        or type(error).__name__ == "APITimeoutError")
+    return result
+
+
+def set_working(name, models):
+    config = load_config()
+    config["providers"][name]["working"] = models
+    save_config(config)
+
+
 def list_models(provider_name=None):
     """Список моделей, доступних для ключа."""
     name, provider, api_key = _get_provider(provider_name)
@@ -122,7 +143,7 @@ def list_models(provider_name=None):
 
 
 def chat(system, user, provider_name=None, temperature=None,
-         json_mode=False, model_override=None, attempts=3):
+         json_mode=False, model_override=None, attempts=3, timeout=None):
     """Один запит до AI. Повертає текст відповіді."""
     name, provider, api_key = _get_provider(provider_name)
     model = (model_override or provider.get("model") or "").strip()
@@ -144,6 +165,23 @@ def chat(system, user, provider_name=None, temperature=None,
         kwargs["response_format"] = {"type": "json_object"}
 
     client = _make_client(provider, api_key)
+    if timeout:
+        client = client.with_options(timeout=timeout)
+
+    # Обрана модель, а за збою ще дві з перевірених робочих
+    queue = [model]
+    if not model_override:
+        queue += [m for m in provider.get("working", []) if m != model][:2]
+    for number, candidate in enumerate(queue):
+        kwargs["model"] = candidate
+        try:
+            return _send(client, kwargs, attempts)
+        except AIError as error:
+            if not error.temporary or number == len(queue) - 1:
+                raise
+
+
+def _send(client, kwargs, attempts):
     for attempt in range(attempts):
         try:
             response = client.chat.completions.create(**kwargs)
@@ -154,11 +192,13 @@ def chat(system, user, provider_name=None, temperature=None,
                     and attempt < attempts - 1):
                 time.sleep(2 * (attempt + 1))
                 continue
-            raise AIError(_explain(error)) from error
+            raise _fail(error) from error
         except Exception as error:
-            raise AIError(_explain(error)) from error
+            raise _fail(error) from error
 
     text = response.choices[0].message.content
     if not text:
-        raise AIError("Модель повернула порожню відповідь.")
+        error = AIError("Модель повернула порожню відповідь.")
+        error.temporary = True
+        raise error
     return text.strip()
