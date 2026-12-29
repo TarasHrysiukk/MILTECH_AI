@@ -9,6 +9,7 @@ from pages_ui import (
     equipment_page,
     history_page,
     manufacturers_page,
+    reports_page,
     settings_page,
     sources_page,
 )
@@ -54,7 +55,7 @@ navigation = st.navigation(
             st.Page(placeholder("Порівняння техніки"),
                     title="Порівняння техніки", icon="⚖️",
                     url_path="compare"),
-            st.Page(placeholder("Excel-звіти"), title="Excel-звіти",
+            st.Page(reports_page.show, title="Excel-звіти",
                     icon="📊", url_path="reports"),
         ],
         "БАЗА ДАНИХ": [
