@@ -177,6 +177,20 @@ def _search_wikipedia(query, max_results, domains, lang="en"):
     return results
 
 
+BLOCKED_ZONES = (".ru", ".su", ".by", ".xn--p1ai", ".рф")
+BLOCKED_SITES = ("tass.com", "rt.com", "sputniknews.com", "sputnikglobe.com")
+
+
+def is_blocked(url):
+    """Російські та білоруські сайти, зокрема російськомовні розділи."""
+    parsed = urlparse((url or "").lower())
+    host = parsed.hostname or ""
+    return (host.endswith(BLOCKED_ZONES)
+            or host.startswith("ru.")
+            or parsed.path.startswith("/ru/")
+            or any(host == s or host.endswith("." + s) for s in BLOCKED_SITES))
+
+
 def search(query, provider=None, max_results=5, domains=None):
     """Повертає список {title, url, snippet}."""
     query = (query or "").strip()
@@ -191,11 +205,13 @@ def search(query, provider=None, max_results=5, domains=None):
     if provider not in functions:
         raise SearchError(f"Невідомий провайдер пошуку: {provider}")
     try:
-        results = functions[provider](query, max_results, domains)
+        # Беремо із запасом, бо частину результатів буде відсіяно
+        results = functions[provider](query, max_results + 5, domains)
     except SearchError:
         raise
     except requests.exceptions.RequestException as error:
         raise SearchError(_network_error(error)) from error
+    results = [r for r in results if not is_blocked(r["url"])][:max_results]
     for r in results:
         r["provider"] = provider
     return results
