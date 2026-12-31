@@ -187,7 +187,12 @@ def main():
               "або додайте --retry.")
         return
 
-    auto_add.backup()
+        auto_add.backup()
+    # Запам'ятовуємо, де закінчувалась історія до запуску
+    with db.get_connection() as conn:
+        start = conn.execute(
+            "SELECT COALESCE(MAX(id), 0) FROM change_history").fetchone()[0]
+
     for number, item in enumerate(queue, 1):
         label = db.equipment_label(item, with_range=False)
         try:
@@ -202,6 +207,11 @@ def main():
               f"{', '.join(filled) if filled else 'нічого не підтверджено'}")
         done.add(item["id"])
         PROGRESS.write_text(json.dumps(sorted(done)))
+
+    # Усе, що додалось за цей запуск, позначаємо як зміни AI
+    with db.get_connection() as conn:
+        conn.execute("UPDATE change_history SET changed_by = 'ai' "
+                     "WHERE id > ?", (start,))
 
 
 if __name__ == "__main__":
