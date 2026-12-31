@@ -5,6 +5,7 @@ import wide_tables  # ширші стовпці в усіх таблицях
 
 from db import init_db, list_tables
 from pages_ui import (
+    home_page,
     assistant_page,
     auto_page,
     categories_page,
@@ -24,18 +25,6 @@ st.set_page_config(page_title="MILTECH AI", page_icon="🛡️", layout="wide")
 
 init_db()
 
-
-def home():
-    st.title("MILTECH AI")
-    st.write(
-        "Персональна база знань про військову техніку світу "
-        "з AI-асистентом і Excel-звітами."
-    )
-    st.success("Інтерфейс запущено.")
-    st.caption(f"Папка проєкту: {BASE_DIR}")
-    st.write("Таблиці в базі:", ", ".join(list_tables()))
-
-
 def placeholder(title):
     """Заглушка для розділів, які ще не реалізовано."""
     def page():
@@ -47,7 +36,7 @@ def placeholder(title):
 navigation = st.navigation(
     {
         "": [
-            st.Page(home, title="Головна сторінка", icon="🏠",
+           st.Page(home_page.show, title="Головна сторінка", icon="🏠",
                     url_path="home", default=True),
         ],
         "AI-ПОМІЧНИК": [
