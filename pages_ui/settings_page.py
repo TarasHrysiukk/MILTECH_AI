@@ -1,15 +1,18 @@
+from datetime import datetime
+
 import streamlit as st
 
 import ai_client
+import backup_tools
 import search_client
 
 
-def _flash(kind, text):
-    st.session_state["ai_flash"] = (kind, text)
+def _flash(kind, text, tab="ai"):
+    st.session_state[f"{tab}_flash"] = (kind, text)
 
 
-def _show_flash():
-    flash = st.session_state.pop("ai_flash", None)
+def _show_flash(tab="ai"):
+    flash = st.session_state.pop(f"{tab}_flash", None)
     if flash:
         kind, text = flash
         (st.success if kind == "ok" else st.error)(text)
@@ -211,7 +214,31 @@ def _tab_search():
         st.info("Нічого не знайдено.")
 
 def _tab_backup():
-    st.info("Резервне копіювання буде реалізовано на етапі 13.")
+    _show_flash("backup")
+    st.subheader("Резервні копії")
+    if st.button("Створити копію"):
+        _flash("ok", f"Створено: {backup_tools.create_manual().name}",
+               "backup")
+        st.rerun()
+
+    files = backup_tools.list_backups()
+    if not files:
+        st.info("Копій ще немає.")
+        return
+
+    st.subheader("Відновлення")
+    pick = st.selectbox(
+        "Копія", files,
+        format_func=lambda p: "{}  ({:%d.%m.%Y %H:%M})".format(
+            p.name, datetime.fromtimestamp(p.stat().st_mtime)),
+    )
+    st.warning("Усі зміни, зроблені після цієї копії, зникнуть з бази. "
+               "Перед відновленням поточна база теж буде збережена.")
+    confirm = st.checkbox("Так, відновити", key=f"restore_{pick.name}")
+    if st.button("Відновити базу", disabled=not confirm):
+        ok, message = backup_tools.restore(pick)
+        _flash("ok" if ok else "error", message, "backup")
+        st.rerun()
 
 
 def show():

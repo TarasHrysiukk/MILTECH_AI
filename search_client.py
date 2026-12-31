@@ -2,7 +2,7 @@ import json
 import os
 import re
 from pathlib import Path
-from urllib.parse import parse_qs, unquote, urlparse
+from urllib.parse import unquote, urlparse
 
 import requests
 from bs4 import BeautifulSoup
@@ -19,7 +19,6 @@ TIMEOUT = 20
 MAX_DOWNLOAD_BYTES = 2_000_000
 
 PROVIDERS = {
-    "ddg": "DuckDuckGo (без ключа)",
     "wikipedia": "Wikipedia (без ключа)",
     "tavily": "Tavily (потрібен ключ TAVILY_API_KEY)",
 }
@@ -34,10 +33,10 @@ class SearchError(Exception):
 def get_active():
     try:
         data = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
-        active = data.get("active", "ddg")
+        active = data.get("active", "wikipedia")
     except (OSError, json.JSONDecodeError):
-        active = "ddg"
-    return active if active in PROVIDERS else "ddg"
+        active = "wikipedia"
+    return active if active in PROVIDERS else "wikipedia"
 
 
 def set_active(name):
@@ -96,65 +95,6 @@ def _search_tavily(query, max_results, domains):
     ]
 
 
-BROWSER_HEADERS = {
-    "User-Agent": ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
-                   "AppleWebKit/537.36 (KHTML, like Gecko) "
-                   "Chrome/124.0 Safari/537.36"),
-    "Accept-Language": "en-US,en;q=0.8,uk;q=0.6",
-}
-
-
-def _search_ddg(query, max_results, domains):
-    if domains:
-        sites = " OR ".join(f"site:{d}" for d in domains)
-        query = f"{query} ({sites})"
-
-    response = requests.post(
-        "https://html.duckduckgo.com/html/",
-        data={"q": query},
-        headers=BROWSER_HEADERS,
-        timeout=TIMEOUT,
-    )
-    if response.status_code in (202, 403, 429):
-        raise SearchError(
-            "DuckDuckGo тимчасово обмежив запити (схоже на перевірку "
-            "на бота). Спробуйте за кілька хвилин або оберіть Wikipedia."
-        )
-    response.raise_for_status()
-
-    soup = BeautifulSoup(response.text, "html.parser")
-    results = []
-    for block in soup.select("div.result"):
-        if "result--ad" in (block.get("class") or []):
-            continue
-        link = block.select_one("a.result__a")
-        if link is None:
-            continue
-        href = link.get("href", "")
-        if "uddg=" in href:
-            # Посилання пошуку загорнуті в перенаправлення, дістаємо справжнє
-            href = parse_qs(urlparse(href).query).get("uddg", [""])[0]
-        elif href.startswith("//"):
-            href = "https:" + href
-        if not href.startswith("http"):
-            continue
-        snippet_tag = block.select_one(".result__snippet")
-        results.append({
-            "title": link.get_text(" ", strip=True),
-            "url": href,
-            "snippet": snippet_tag.get_text(" ", strip=True)
-            if snippet_tag else "",
-        })
-        if len(results) >= max_results:
-            break
-
-    if not results and "anomaly" in response.text.lower():
-        raise SearchError(
-            "DuckDuckGo вимагає перевірки на бота. Спробуйте за кілька "
-            "хвилин або оберіть Wikipedia."
-        )
-    return results
-
 def _search_wikipedia(query, max_results, domains, lang="en"):
     response = requests.get(
         f"https://{lang}.wikipedia.org/w/api.php",
@@ -199,7 +139,6 @@ def search(query, provider=None, max_results=5, domains=None):
     provider = provider or get_active()
     functions = {
         "tavily": _search_tavily,
-        "ddg": _search_ddg,
         "wikipedia": _search_wikipedia,
     }
     if provider not in functions:
