@@ -23,6 +23,9 @@ def backup():
     src.backup(dst)
     src.close()
     dst.close()
+     # лишаємо 10 найновіших автоматичних копій
+    for old in sorted(folder.glob("miltech_????-??-??_??????.db"))[:-10]:
+        old.unlink()
 
 
 def _ask(system, user):
