@@ -1,15 +1,19 @@
 {
-  "active": "gemini",
+  "active": "groq",
   "providers": {
     "gemini": {
       "label": "Google AI Studio (Gemini)",
       "base_url": "https://generativelanguage.googleapis.com/v1beta/openai/",
       "api_key_env": "GEMINI_API_KEY",
-      "model": "gemini-helium",
-      "working": [
-        "gemini-3.6-flash",
-        "gemini-flash-lite-latest"
-      ]
+      "model": "gemini-flash-lite-latest",
+      "working": ["gemini-3.6-flash", "gemini-flash-lite-latest"]
+    },
+    "groq": {
+      "label": "Groq",
+      "base_url": "https://api.groq.com/openai/v1",
+      "api_key_env": "GROQ_API_KEY",
+      "model": "openai/gpt-oss-120b",
+      "working": ["openai/gpt-oss-120b"]
     }
   }
 }

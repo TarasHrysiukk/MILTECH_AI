@@ -142,7 +142,31 @@ def list_models(provider_name=None):
     return sorted({i.removeprefix("models/") for i in ids})
 
 
-def chat(system, user, provider_name=None, temperature=None,
+def chat(system, user, provider_name=None, **options):
+    """Запит до AI. Якщо активний провайдер не відповів, пробує наступні.
+
+    Коли провайдера вказано явно (перевірка в налаштуваннях), не перемикає.
+    """
+    if provider_name:
+        return _chat_one(system, user, provider_name, **options)
+
+    config = load_config()
+    providers = config["providers"]
+    active = config.get("active")
+    # Спершу активний, далі інші з ключем у порядку, як у файлі
+    names = [active] + [n for n in providers
+                        if n != active and has_key(providers[n])]
+    errors = []
+    for name in names:
+        try:
+            return _chat_one(system, user, name, **options)
+        except AIError as error:
+            label = providers.get(name, {}).get("label", name)
+            errors.append(f"{label}: {error}")
+    raise AIError("Жоден провайдер AI не відповів. " + " | ".join(errors))
+
+
+def _chat_one(system, user, provider_name=None, temperature=None,
          json_mode=False, model_override=None, attempts=3, timeout=None):
     """Один запит до AI. Повертає текст відповіді."""
     name, provider, api_key = _get_provider(provider_name)
