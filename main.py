@@ -1,6 +1,7 @@
 from pathlib import Path
 
 import streamlit as st
+import wide_tables  # ширші стовпці в усіх таблицях
 
 from db import init_db, list_tables
 from pages_ui import (
