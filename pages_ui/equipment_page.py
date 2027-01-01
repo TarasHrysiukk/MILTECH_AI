@@ -1,3 +1,5 @@
+from functools import partial
+
 import streamlit as st
 
 import db
@@ -198,6 +200,25 @@ def _equipment_fields(prefix, item=None):
     return data, selected_operators, selected_components
 
 
+TABS = ["Перегляд", "Структура", "Додати", "Редагувати / видалити",
+        "Джерела фактів"]
+
+
+def _open_from_table(table_key, ids):
+    """Клік по назві в таблиці відкриває редагування цього запису."""
+    cells = st.session_state[table_key]["selection"]["cells"]
+    if not cells:
+        return
+    row, column = cells[0]
+    if column != "Назва":
+        return
+    st.session_state["edit_equipment_pick"] = ids[row]
+    st.session_state["equipment_tabs"] = TABS[3]
+    # Новий ключ таблиці знімає виділення, щоб клік спрацював і вдруге
+    st.session_state["equipment_table_n"] = (
+        st.session_state.get("equipment_table_n", 0) + 1)
+
+
 def _tab_view():
     items = db.get_equipment()
     if not items:
@@ -212,7 +233,10 @@ def _tab_view():
     with col2:
         categories = sorted({i["category_name"] for i in items
                              if i["category_name"]})
-        category_pick = st.selectbox("Категорія", ["— усі —"] + categories)
+        if any(not i["category_name"] for i in items):
+            categories.append("Без категорії")
+        category_pick = st.selectbox("Категорія", ["— усі —"] + categories,
+                                     key="equipment_category")
     with col3:
         status_labels = ["— усі —"] + list(db.VERIFICATION_STATUSES.values())
         status_pick = st.selectbox("Статус перевірки", status_labels)
@@ -229,7 +253,8 @@ def _tab_view():
             ).casefold()
         ]
     if category_pick != "— усі —":
-        items = [i for i in items if i["category_name"] == category_pick]
+        items = [i for i in items
+                 if (i["category_name"] or "Без категорії") == category_pick]
     if status_pick != "— усі —":
         items = [
             i for i in items
@@ -241,6 +266,8 @@ def _tab_view():
         st.info("Нічого не знайдено.")
         return
 
+    st.caption("Клацніть по назві, щоб відкрити редагування.")
+    table_key = f"equipment_table_{st.session_state.get('equipment_table_n', 0)}"
     st.dataframe(
         [
             {
@@ -263,8 +290,11 @@ def _tab_view():
             }
             for i in items
         ],
-        use_container_width=True,
+        width="stretch",
         hide_index=True,
+        key=table_key,
+        on_select=partial(_open_from_table, table_key, [i["id"] for i in items]),
+        selection_mode="single-cell",
     )
 
 
@@ -480,8 +510,7 @@ def show():
     _show_flash()
 
     tab_view, tab_family, tab_add, tab_edit, tab_sources = st.tabs(
-        ["Перегляд", "Структура", "Додати", "Редагувати / видалити",
-         "Джерела фактів"]
+        TABS, key="equipment_tabs", on_change="rerun"
     )
     with tab_view:
         _tab_view()

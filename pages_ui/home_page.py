@@ -5,10 +5,22 @@ import streamlit as st
 
 import backup_tools
 import db
+from pages_ui import equipment_page
 
 # Поля, за якими вважаємо картку неповною
 KEY_FIELDS = ("category_name", "manufacturer_name", "manufacturer_country",
               "type", "specifications")
+
+
+def _open_category(name):
+    """Відкриває базу техніки з фільтром за обраною категорією."""
+    st.session_state["home_table_n"] = (
+        st.session_state.get("home_table_n", 0) + 1)
+    st.session_state["equipment_category"] = name
+    st.session_state["equipment_tabs"] = equipment_page.TABS[0]
+    st.switch_page(st.Page(equipment_page.show,
+                           title="База військової техніки",
+                           url_path="equipment"))
 
 
 def show():
@@ -35,10 +47,16 @@ def show():
                 name, {"Категорія": name, "Записів": 0, "Неповних": 0})
             row["Записів"] += 1
             row["Неповних"] += any(not item[f] for f in KEY_FIELDS)
-        st.dataframe(
-            sorted(totals.values(), key=lambda r: r["Записів"], reverse=True),
-            hide_index=True,
+        rows = sorted(totals.values(), key=lambda r: r["Записів"],
+                      reverse=True)
+        st.caption("Клацніть по категорії, щоб побачити її техніку.")
+        n = st.session_state.get("home_table_n", 0)
+        event = st.dataframe(
+            rows, hide_index=True, key=f"home_categories_{n}",
+            on_select="rerun", selection_mode="single-cell",
         )
+        if event.selection.cells:
+            _open_category(rows[event.selection.cells[0][0]]["Категорія"])
     else:
         st.info("База порожня. Почніть з «Автододавання».")
 
