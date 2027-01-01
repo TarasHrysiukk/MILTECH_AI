@@ -1,4 +1,4 @@
-"""Автоматичне наповнення бази: пошук → AI → перевірка → збереження."""
+"""Автоматичне наповнення бази: пошук → AI → перевірка → черга на підтвердження."""
 import json
 import re
 import sqlite3
@@ -7,6 +7,7 @@ from urllib.parse import urlparse
 
 import ai_client
 import db
+import drafts
 import search_client
 
 PROMPT = db.BASE_DIR / "config" / "prompts" / "equipment_card.txt"
@@ -132,11 +133,15 @@ def _source_id(source):
                           urlparse(source["url"]).netloc, "Додано AI")
 
 
-def add_one(name):
-    """Повертає (id запису або None, повідомлення, used_by)."""
-    existing = _find_equipment(name)
-    if existing:
-        return existing["id"], "вже є в базі", []
+def add_one(name, uses=None):
+    """Готує картку в чергу на перевірку. У базу нічого не записує.
+
+    Повертає (id чернетки або None, повідомлення, used_by).
+    """
+    if _find_equipment(name):
+        return None, "вже є в базі", []
+    if drafts.find(name):
+        return None, "вже чекає на перевірку", []
 
     sources = _sources(f"{name} specifications range operators manufacturer")
     if not sources:
@@ -155,51 +160,36 @@ def add_one(name):
         status = "confirmed" if len(domains) > 1 and status == "confirmed" \
             else "single_source"
 
-    manufacturer_id = None
-    if card.get("manufacturer"):
-        country = _country(card.get("manufacturer_country"))
-        manufacturer_id = _id_by_name(
-            db.get_manufacturers, card["manufacturer"],
-            lambda n: db.add_manufacturer(n, country))
-    source_ids = {n: _source_id(sources[n - 1]) for n in used}
-    cost = card["cost"] if card.get("currency") else None
     years = {f: int(card[f]) if card[f] else None
              for f in ("year_developed", "year_adopted")}
     if all(years.values()) and years["year_adopted"] < years["year_developed"]:
         years = dict.fromkeys(years)
+    cost = card["cost"] if card.get("currency") else None
 
-    data = {
-        **{k: card.get(k) for k in ("name", "modification", "type", "purpose",
-                                    "caliber", "max_range_km")},
+    draft = {
+        **{k: card.get(k) for k in (
+            "name", "modification", "category", "type", "purpose",
+            "manufacturer", "manufacturer_country", "origin_country",
+            "caliber", "max_range_km")},
         **years,
         "specifications": str(card.get("specifications") or ""),
-        "category_id": _id_by_name(db.get_categories, card.get("category")),
-        "manufacturer_id": manufacturer_id,
-        "manufacturer_country_id": _country(card.get("manufacturer_country")),
-        "origin_country_id": _country(card.get("origin_country")),
+        "operators": [str(c) for c in card.get("operators") or []],
         "cost": cost,
         "currency": card.get("currency") if cost else "",
-        "cost_source_id": source_ids[facts["cost"][0]] if cost else None,
-        "info_date": date.today().isoformat(),
         "verification_status": status,
+        "facts": facts,
+        "sources": {str(n): {k: sources[n - 1][k] for k in ("title", "url")}
+                    for n in used},
+        "used_by": [str(s) for s in card.get("used_by") or []],
+        "uses": [uses] if uses else [],
+        "request": name,
     }
-    operators = [_country(c) for c in card.get("operators") or []]
-    ok, message = db.add_equipment(data, operators)
-    label = db.equipment_label(
-        {"name": data["name"].strip(),
-         "modification": (data["modification"] or "").strip()},
-        with_range=False)
-    item = _find_equipment(label)
-    if not item:
-        return None, message, []
-    if ok:
-        for field, ids in facts.items():
-            field = "manufacturer" if field == "manufacturer_id" else field
-            if field in db.FACT_FIELDS:
-                for n in ids:
-                    db.add_equipment_source(item["id"], source_ids[n], field,
-                                            data["info_date"])
-    return item["id"], message, card.get("used_by") or []
+    label = drafts.label(draft)
+    if _find_equipment(label):
+        return None, "вже є в базі", []
+    if drafts.find(label):
+        return None, "вже чекає на перевірку", []
+    return drafts.add(draft), "чекає на перевірку", draft["used_by"]
 
 
 def link(system_id, missile_id):
@@ -216,28 +206,21 @@ def link(system_id, missile_id):
 
 
 def run(request, limit=3, report=print):
-    """Додає до limit нових зразків та комплекси, що їх використовують."""
+    """Готує на перевірку до limit нових зразків та комплекси з ними."""
     backup()
-    with db.get_connection() as conn:
-        start = conn.execute(
-            "SELECT COALESCE(MAX(id), 0) FROM change_history").fetchone()[0]
-    names = [n for n in find_names(request, limit) if not _find_equipment(n)]
+    names = [n for n in find_names(request, limit)
+             if not _find_equipment(n) and not drafts.find(n)]
     if not names:
         report("Нових зразків у знайдених джерелах немає.")
     for name in names[:limit]:
         try:
-            missile_id, message, systems = add_one(name)
+            draft_id, message, systems = add_one(name)
             report(f"{name}: {message}")
-            for system in systems[:3] if missile_id else []:
-                system_id, message, _ = add_one(str(system))
+            for system in systems[:3] if draft_id else []:
+                _, message, _ = add_one(str(system), uses=name)
                 report(f"   комплекс {system}: {message}")
-                if system_id:
-                    link(system_id, missile_id)
         except (ai_client.AIError, search_client.SearchError) as error:
             report(f"Зупинено: {error}")
             break
         except Exception as error:
             report(f"{name}: помилка ({error})")
-    with db.get_connection() as conn:
-        conn.execute("UPDATE change_history SET changed_by = 'ai' "
-                     "WHERE id > ?", (start,))

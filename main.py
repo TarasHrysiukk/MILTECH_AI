@@ -15,6 +15,7 @@ from pages_ui import (
     history_page,
     manufacturers_page,
     reports_page,
+    review_page,
     settings_page,
     sources_page,
 )
@@ -44,7 +45,9 @@ navigation = st.navigation(
             st.Page(auto_page.show, title="Автододавання", icon="✨",
                     url_path="auto"),
             st.Page(import_page.show, title="Імпорт з Excel",
-                    icon="📥", url_path="import"),        
+                    icon="📥", url_path="import"),
+            st.Page(review_page.show, title="Перевірка",
+                    icon="✅", url_path="review"),        
             st.Page(assistant_page.show, title="AI-асистент",
                     icon="🤖", url_path="assistant"),
             st.Page(compare_page.show, title="Порівняння техніки",
