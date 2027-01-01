@@ -7,6 +7,7 @@ from db import init_db, list_tables
 from pages_ui import (
     home_page,
     assistant_page,
+    import_page,
     auto_page,
     categories_page,
     compare_page,
@@ -42,6 +43,8 @@ navigation = st.navigation(
         "AI-ПОМІЧНИК": [
             st.Page(auto_page.show, title="Автододавання", icon="✨",
                     url_path="auto"),
+            st.Page(import_page.show, title="Імпорт з Excel",
+                    icon="📥", url_path="import"),        
             st.Page(assistant_page.show, title="AI-асистент",
                     icon="🤖", url_path="assistant"),
             st.Page(compare_page.show, title="Порівняння техніки",
