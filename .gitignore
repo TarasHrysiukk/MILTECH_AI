@@ -17,3 +17,7 @@ documents/
 *.xls
 *.xlsb
 python/
+
+build/
+dist/
+*.spec
