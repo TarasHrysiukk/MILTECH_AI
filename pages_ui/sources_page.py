@@ -1,6 +1,7 @@
 import streamlit as st
 
 import db
+from pages_ui.table_links import clicked_row, open_equipment
 
 
 def _flash(ok, message):
@@ -44,14 +45,33 @@ def _tab_view(sources):
         }
         for s in sources
     ]
-    st.dataframe(
+    st.caption("Клацніть по назві джерела, щоб побачити техніку, де воно "
+               "використане.")
+    row = clicked_row(
         table,
-        use_container_width=True,
+        key="sources_table",
+        ignore=("Посилання",),
+        width="stretch",
         hide_index=True,
         column_config={
             "Посилання": st.column_config.LinkColumn("Посилання"),
         },
     )
+    if row is not None:
+        picked = sources[row]
+        open_equipment(f"Джерело: {picked['title']}",
+                       _used_in(picked["id"]))
+
+
+def _used_in(source_id):
+    """Техніка, де джерело підтверджує факт або вартість."""
+    with db.get_connection() as conn:
+        rows = conn.execute(
+            "SELECT equipment_id AS id FROM equipment_sources "
+            "WHERE source_id = ? UNION "
+            "SELECT id FROM equipment WHERE cost_source_id = ?",
+            (source_id, source_id)).fetchall()
+    return [r["id"] for r in rows]
 
 
 def _tab_add():

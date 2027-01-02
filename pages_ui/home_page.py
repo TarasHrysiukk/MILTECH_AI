@@ -16,6 +16,7 @@ def _open_category(name):
     """Відкриває базу техніки з фільтром за обраною категорією."""
     st.session_state["home_table_n"] = (
         st.session_state.get("home_table_n", 0) + 1)
+    st.session_state.pop("equipment_only", None)
     st.session_state["equipment_category"] = name
     st.session_state["equipment_tabs"] = equipment_page.TABS[0]
     st.switch_page(st.Page(equipment_page.show,

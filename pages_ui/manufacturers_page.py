@@ -6,10 +6,12 @@ from db import (
     delete_country,
     delete_manufacturer,
     get_countries,
+    get_equipment,
     get_manufacturers,
     rename_country,
     update_manufacturer,
 )
+from pages_ui.table_links import clicked_row, open_equipment
 
 
 def show():
@@ -35,7 +37,8 @@ def show_manufacturers():
 
     # --- Перегляд ---
     st.subheader("Усі виробники")
-    st.dataframe(
+    st.caption("Клацніть по рядку, щоб побачити техніку виробника.")
+    row = clicked_row(
         [
             {
                 "Назва": m["name"],
@@ -47,9 +50,16 @@ def show_manufacturers():
             }
             for m in manufacturers
         ],
-        use_container_width=True,
+        key="manufacturers_table",
+        width="stretch",
         hide_index=True,
     )
+    if row is not None:
+        picked = manufacturers[row]
+        open_equipment(
+            f"Виробник: {picked['name']}",
+            [i["id"] for i in get_equipment()
+             if i["manufacturer_id"] == picked["id"]])
 
     # --- Додавання ---
     st.subheader("Додати виробника")

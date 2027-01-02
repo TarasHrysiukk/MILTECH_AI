@@ -1,6 +1,8 @@
 import streamlit as st
 
-from db import add_category, delete_category, get_categories, rename_category
+from db import (add_category, delete_category, get_categories, get_equipment,
+                rename_category)
+from pages_ui.table_links import clicked_row, open_equipment
 
 
 def show():
@@ -11,7 +13,8 @@ def show():
 
     # --- Перегляд ---
     st.subheader("Усі категорії")
-    st.dataframe(
+    st.caption("Клацніть по рядку, щоб побачити техніку цієї категорії.")
+    row = clicked_row(
         [
             {
                 "Категорія": c["parent_name"] or c["name"],
@@ -21,9 +24,16 @@ def show():
             }
             for c in categories
         ],
-        use_container_width=True,
+        key="categories_table",
+        width="stretch",
         hide_index=True,
     )
+    if row is not None:
+        picked = categories[row]
+        open_equipment(
+            f"Категорія: {picked['name']}",
+            [i["id"] for i in get_equipment()
+             if picked["id"] in (i["category_id"], i["subcategory_id"])])
 
     # --- Додавання ---
     st.subheader("Додати категорію або підкатегорію")

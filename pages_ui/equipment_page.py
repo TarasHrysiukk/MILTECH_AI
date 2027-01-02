@@ -225,10 +225,20 @@ def _tab_view():
         st.info("Техніки поки немає. Додайте першу на вкладці «Додати».")
         return
 
+    # Фільтр, з яким прийшли з категорій, виробників чи джерел
+    only = st.session_state.get("equipment_only")
+    if only:
+        st.info(only["title"])
+        if st.button("✖ Показати всю техніку"):
+            del st.session_state["equipment_only"]
+            st.rerun()
+        items = [i for i in items if i["id"] in only["ids"]]
+
     col1, col2, col3 = st.columns([3, 2, 2])
     with col1:
         query = st.text_input(
-            "Пошук (назва, виробник, тип, характеристики, оператори)"
+            "Пошук (назва, виробник, тип, характеристики, оператори)",
+            key="equipment_query"
         )
     with col2:
         categories = sorted({i["category_name"] for i in items
@@ -239,7 +249,8 @@ def _tab_view():
                                      key="equipment_category")
     with col3:
         status_labels = ["— усі —"] + list(db.VERIFICATION_STATUSES.values())
-        status_pick = st.selectbox("Статус перевірки", status_labels)
+        status_pick = st.selectbox("Статус перевірки", status_labels,
+                                   key="equipment_status")
 
     if query:
         q = query.casefold()

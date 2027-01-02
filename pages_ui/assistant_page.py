@@ -8,6 +8,7 @@ import ai_client
 import auto_add
 import db
 import excel_export
+from pages_ui.table_links import clicked_row, open_editor
 
 MAX_RECORDS = 30
 
@@ -62,7 +63,35 @@ def _ask(system, user):
     return data[0] if isinstance(data, list) else data
 
 
+def _plain(text):
+    """«IRIS-T», «iris t» та «Iris‑T» стають однаковими."""
+    return re.sub(r"[\W_]+", "", str(text).casefold())
+
+
+def by_name(question, items):
+    """Шукає латинську назву із запитання прямо в назвах, без участі AI."""
+    phrases = re.findall(r"[A-Za-z0-9][A-Za-z0-9.\-‑/]*(?: +[A-Za-z0-9.\-‑/]+)*",
+                         question)
+    # Спершу вся назва («IRIS-T SLM»), потім окремі слова
+    for group in (phrases, [w for p in phrases for w in p.split()]):
+        keys = [k for k in map(_plain, group)
+                if len(k) >= 3 and not k.isdigit()]
+        hits = [i for i in items
+                if any(k in _plain(db.equipment_label(i, with_range=False))
+                       for k in keys)]
+        if hits:
+            return hits
+    return []
+
+
 def find_records(question):
+    """Збіги за назвою йдуть першими, далі все, що знайшов AI-пошук."""
+    named = by_name(question, db.get_equipment())
+    ids = {i["id"] for i in named}
+    return named + [i for i in _find_by_plan(question) if i["id"] not in ids]
+
+
+def _find_by_plan(question):
     """AI складає умови, а відбирає записи вже Python."""
     items = db.get_equipment()
     categories = sorted({i["category_name"] for i in items if i["category_name"]})
@@ -123,7 +152,8 @@ def answer(question, use_web):
 
     if not use_web:
         return {"text": "У базі немає відповіді на це запитання.",
-                "note": "", "items": [], "links": []}
+                "note": f"Схожих записів у базі: {len(items)}." if items else "",
+                "items": items, "links": []}
     sources = auto_add._sources(
         f"{question} військова техніка озброєння military weapons")
     if not sources:
@@ -133,7 +163,10 @@ def answer(question, use_web):
         FROM_WEB,
         f"ДЖЕРЕЛА:\n{auto_add._block(sources)}\n\nЗАПИТАННЯ: {question}")
     return {"text": reply.get("answer", ""),
-            "note": "З інтернету, у базу не збережено.", "items": [],
+            "note": ("З інтернету, у базу не збережено." if not items else
+                     f"З інтернету, у базу не збережено. У базі є схожі записи "
+                     f"({len(items)}), але відповіді в них немає."),
+            "items": items,
             "links": [f"[{n}] {s['url']}" for n, s in enumerate(sources, 1)]}
 
 
@@ -159,12 +192,17 @@ def show():
     for link in result["links"]:
         st.write(link)
     if result["items"]:
-        st.dataframe(
+        st.caption("Клацніть по назві, щоб відкрити редагування.")
+        row = clicked_row(
             [{"Назва": db.equipment_label(i), "Категорія": i["category_name"],
               "Країна виробника": i["manufacturer_country"]}
              for i in result["items"]],
+            key="assistant_table",
+            ignore=("Категорія", "Країна виробника"),
             hide_index=True,
         )
+        if row is not None:
+            open_editor(result["items"][row]["id"])
         st.download_button(
             "Excel з цими записами",
             excel_export.build_report(result["items"]),
